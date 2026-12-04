@@ -1,21 +1,50 @@
-# A CLI tool to refresh AWS SSO login only when it has expired.
+# creds
 
-### Install with `pipx`
+One CLI to log in to, refresh and check the credentials you use every day: AWS SSO, the AWS
+CodeArtifact token (for uv, pip and Docker builds), Bitbucket and Jira.
 
-```
-pipx install auto-aws-sso
-```
+    creds status              # each service: valid, expired, missing or invalid
+    creds login               # AWS SSO, then a new CodeArtifact token
+    creds login bitbucket     # asks for workspace, email and API token, tests them, saves them
+    creds login jira          # asks for site URL, email and API token, tests them, saves them
+    creds refresh             # a new CodeArtifact token, asks nothing; for a timer
 
-### Usage
+`creds login aws` runs `aws sso login --no-browser`. The AWS CLI prints a URL and a code: open the
+URL in any browser, on any machine, and approve. No browser is started, so it works over SSH.
 
-```
-auto-aws-sso --profile <profile> --session <session>
-```
+## Install
 
-## How it works
+Needs Python 3.11+, [uv](https://docs.astral.sh/uv/) and the `aws` CLI.
 
-It reads the profile's SSO token from `~/.aws/sso/cache`. If the token is missing or expired (or you pass `--force`), it runs `aws sso login --no-browser --profile <profile>`. The AWS CLI prints a URL and a code: open the URL in any browser, on any machine, and approve. No browser is started, so it works over SSH.
+    uv tool install git+https://github.com/mart337i/creds.git
 
-## Prerequisites
+## Config
 
-You need the `aws` CLI installed and in your `PATH`.
+`~/.config/creds/config.toml` says where the secrets go and which AWS names to use:
+
+    dir = "~/.config/secrets"
+
+    [aws]
+    profile = "dev"            # an SSO profile in ~/.aws/config
+
+    [codeartifact]
+    domain = "my-domain"
+    owner = "123456789012"
+    region = "eu-west-1"
+    profile = "dev"
+
+## Where the secrets are
+
+Each service has one env file in `dir`, readable only by you (mode 600):
+
+| File | Keys |
+| --- | --- |
+| `codeartifact.env` | `CODEARTIFACT_AUTH_TOKEN` |
+| `bitbucket.env` | `BITBUCKET_WORKSPACE`, `BITBUCKET_EMAIL`, `BITBUCKET_API_TOKEN` |
+| `jira.env` | `JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` |
+
+The files are plain text. A file is replaced in one step, so a symlink to it stays valid, and a
+failed refresh or a refused login leaves the old file as it was. The AWS SSO token stays where
+the AWS CLI keeps it, in `~/.aws/sso/cache`.
+
+Forked from [nikhilbadyal/auto-aws-sso](https://github.com/nikhilbadyal/auto-aws-sso).

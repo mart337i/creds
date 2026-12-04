@@ -4,11 +4,11 @@ build-backend = "hatchling.build"
 
 #Project
 [project]
-name = "auto-aws-sso"
+name = "creds"
 dynamic = ["version","dependencies","optional-dependencies"]
-description = "Fuck AWS SSO."
+description = "One CLI for your AWS, CodeArtifact, Bitbucket and Jira credentials."
 readme = {file = "README.md", content-type = "text/markdown"}
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 license = {file = "LICENSE"}
 authors = [
     { name = "Nikhil Badyal", email = "nikhill773384@gmail.com" },
@@ -23,9 +23,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: System Administrators",
     "License :: OSI Approved :: Apache Software License",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Typing :: Typed",
@@ -34,11 +31,11 @@ classifiers = [
     "Topic :: Utilities",
 ]
 [project.urls]
-Homepage = "https://github.com/nikhilbadyal/auto-aws-sso"
-"Bug Tracker"="https://github.com/nikhilbadyal/auto-aws-sso/issues"
-Repository = "https://github.com/nikhilbadyal/auto-aws-sso.git"
+Homepage = "https://github.com/mart337i/creds"
+"Bug Tracker"="https://github.com/mart337i/creds/issues"
+Repository = "https://github.com/mart337i/creds.git"
 [project.scripts]
-auto-aws-sso = "auto_aws_sso.cli:cli"
+creds = "creds.cli:cli"
 
 #Hatch
 [tool.hatch.metadata]
@@ -48,11 +45,11 @@ files = ["requirements.txt"]
 [tool.hatch.metadata.hooks.requirements_txt.optional-dependencies]
 dev = ["requirements.dev.txt"]
 [tool.hatch.version]
-path = "auto_aws_sso/__init__.py"
+path = "creds/__init__.py"
 [tool.hatch.build.targets.sdist]
-only-include = ["auto_aws_sso"]
+only-include = ["creds"]
 [tool.hatch.build.targets.wheel]
-only-include = ["auto_aws_sso"]
+only-include = ["creds"]
 
 
 
@@ -108,7 +105,7 @@ reportMissingTypeStubs = false
 
 
 [tool.tbump]
-github_url = "https://github.com/nikhilbadyal/auto-aws-sso"
+github_url = "https://github.com/mart337i/creds"
 
 [tool.tbump.version]
 current = "1.0.1"
@@ -130,7 +127,7 @@ tag_template = "v{new_version}"
 src = "pyproject.toml"
 
 [[tool.tbump.file]]
-src = "auto_aws_sso/__init__.py"
+src = "creds/__init__.py"
 
 [[tool.tbump.before_commit]]
 name = "Run Pre-commit"
