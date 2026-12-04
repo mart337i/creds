@@ -58,5 +58,12 @@ def status() -> None:
         click.echo(f"{service:<13}{state}")
 
 
+def main() -> None:
+    try:
+        cli()
+    except KeyError as e:
+        sys.exit(f"Error: {store.config_path()} lacks the key {e}; the README shows what goes in it.")
+
+
 if __name__ == "__main__":
-    cli()
+    main()

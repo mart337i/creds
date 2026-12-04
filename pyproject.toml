@@ -35,7 +35,7 @@ Homepage = "https://github.com/mart337i/creds"
 "Bug Tracker"="https://github.com/mart337i/creds/issues"
 Repository = "https://github.com/mart337i/creds.git"
 [project.scripts]
-creds = "creds.cli:cli"
+creds = "creds.cli:main"
 
 #Hatch
 [tool.hatch.metadata]

@@ -25,7 +25,7 @@ owner = "123"
 region = "eu-west-1"
 profile = "pkg"
 """
-JIRA = {"JIRA_URL": "https://x.atlassian.net", "JIRA_EMAIL": "a@b.c", "JIRA_API_TOKEN": "t"}
+JIRA = {"JIRA_URL": "https://x.atlassian.net", "JIRA_EMAIL": "a@b.c", "JIRA_API_TOKEN": "s3cr3t-value"}
 
 
 def done(returncode: int, stdout: str = "") -> subprocess.CompletedProcess[str]:
@@ -54,6 +54,16 @@ class CredsTests(unittest.TestCase):
         assert calls == [["sso", "login", "--no-browser", "--profile", "dev"]]
         assert result.exit_code == 0
 
+    def test_login_runs_sso_login_then_fetches_the_token_and_does_not_print_it(self) -> None:
+        result, calls = self.run_cli("login")
+        assert [call[:2] for call in calls] == [["sso", "login"], ["codeartifact", "get-authorization-token"]]
+        assert store.read("codeartifact") == {"CODEARTIFACT_AUTH_TOKEN": "tok"}
+        assert "tok" not in result.output.replace("token", "")
+
+    def test_login_codeartifact_skips_the_sso_login(self) -> None:
+        _, calls = self.run_cli("login", "codeartifact")
+        assert [call[0] for call in calls] == ["codeartifact"]
+
     def test_failed_sso_login_exits_with_aws_exit_code_and_fetches_no_token(self) -> None:
         result, calls = self.run_cli("login", aws_result=done(255))
         assert result.exit_code == 255  # noqa: PLR2004
@@ -73,16 +83,29 @@ class CredsTests(unittest.TestCase):
 
     def test_refresh_without_token_fails_and_keeps_the_old_file(self) -> None:
         store.write("codeartifact", {"CODEARTIFACT_AUTH_TOKEN": "old"})
-        result, _ = self.run_cli("refresh", aws_result=done(255))
+        denied = subprocess.CompletedProcess([], 255, stdout="", stderr="AccessDenied")
+        for answer in (denied, done(0, "\n")):
+            result, _ = self.run_cli("refresh", aws_result=answer)
+            assert result.exit_code == 1
+            assert "creds login" in result.output
+            assert store.read("codeartifact") == {"CODEARTIFACT_AUTH_TOKEN": "old"}
+        assert "AccessDenied" in self.run_cli("refresh", aws_result=denied)[0].output
+
+    def test_missing_aws_cli_and_broken_config_give_a_message_not_a_traceback(self) -> None:
+        with patch.object(aws.shutil, "which", return_value=None), patch.object(aws.Path, "exists", return_value=False):
+            result = CliRunner().invoke(cli, ["refresh"])
         assert result.exit_code == 1
-        assert "creds login" in result.output
-        assert store.read("codeartifact") == {"CODEARTIFACT_AUTH_TOKEN": "old"}
+        assert "aws CLI was not found" in result.output
+        (self.home / ".config/creds/config.toml").write_text("dir = ")
+        result = CliRunner().invoke(cli, ["refresh"])
+        assert result.exit_code == 1
+        assert "not valid TOML" in result.output
 
     def test_status_shows_each_state(self) -> None:
         store.write("codeartifact", {"CODEARTIFACT_AUTH_TOKEN": "t"})
         store.write("jira", JIRA)
         error = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)  # type: ignore[arg-type]
-        with patch.object(atlassian.urllib.request, "urlopen", side_effect=error):
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open", side_effect=error):
             result, calls = self.run_cli("status", aws_result=done(255))
         rows = dict(line.split(None, 1) for line in result.output.splitlines())
         assert calls == [["sts", "get-caller-identity", "--profile", "dev"]]
@@ -94,22 +117,30 @@ class CredsTests(unittest.TestCase):
     def test_atlassian_login_saves_only_what_the_service_accepts(self) -> None:
         answers = "\n".join(JIRA.values()) + "\n"
         error = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)  # type: ignore[arg-type]
-        with patch.object(atlassian.urllib.request, "urlopen", side_effect=error):
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open", side_effect=error):
             result, _ = self.run_cli("login", "jira", input=answers)
         assert result.exit_code == 1
         assert store.read("jira") == {}
-        with patch.object(atlassian.urllib.request, "urlopen") as urlopen:
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
             result, _ = self.run_cli("login", "jira", input=answers)
         assert result.exit_code == 0
         assert store.read("jira") == JIRA
+        assert JIRA["JIRA_API_TOKEN"] not in result.output
         request = urlopen.call_args.args[0]
         assert request.full_url == "https://x.atlassian.net/rest/api/3/myself"
-        assert request.get_header("Authorization") == "Basic YUBiLmM6dA=="  # a@b.c:t
+        assert request.get_header("Authorization") == "Basic YUBiLmM6czNjcjN0LXZhbHVl"  # a@b.c:s3cr3t-value
 
     def test_check_refuses_a_url_without_https(self) -> None:
-        with patch.object(atlassian.urllib.request, "urlopen") as urlopen:
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
             assert atlassian.check("jira", {**JIRA, "JIRA_URL": "http://x"}) == "the URL must start with https://"
         urlopen.assert_not_called()
+
+    def test_check_does_not_follow_a_redirect(self) -> None:
+        request = atlassian.urllib.request.Request("https://x.atlassian.net/a")
+        assert atlassian._NoRedirect().redirect_request(request, None, 302, "Found", {}, "http://evil/") is None  # noqa: SLF001
+        with patch.object(atlassian.urllib.request, "build_opener") as build:
+            assert atlassian.check("jira", JIRA) is None
+        build.assert_called_once_with(atlassian._NoRedirect)  # noqa: SLF001
 
 
 if __name__ == "__main__":

@@ -20,6 +20,13 @@ SERVICES = {
 }
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect would carry the token to another URL, so it counts as a refusal (HTTP 3xx)."""
+
+    def redirect_request(self, *_args: object, **_kwargs: object) -> None:
+        return None
+
+
 def check(service: str, values: dict[str, str]) -> str | None:
     """What is wrong with these values, or None when the service accepts them."""
     keys, url = SERVICES[service]
@@ -32,7 +39,7 @@ def check(service: str, values: dict[str, str]) -> str | None:
     request = urllib.request.Request(url)  # noqa: S310 - https only, see above
     request.add_header("Authorization", "Basic " + base64.b64encode(f"{email}:{token}".encode()).decode())
     try:
-        urllib.request.urlopen(request, timeout=10).close()  # noqa: S310
+        urllib.request.build_opener(_NoRedirect).open(request, timeout=10).close()
     except urllib.error.HTTPError as e:
         return f"HTTP {e.code}"
     except OSError as e:

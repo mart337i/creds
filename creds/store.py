@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 from typing import Any
@@ -19,6 +20,9 @@ def config() -> dict[str, Any]:
         return tomllib.loads(config_path().read_text())
     except FileNotFoundError as e:
         msg = f"{config_path()} is missing; the README shows what goes in it."
+        raise click.ClickException(msg) from e
+    except tomllib.TOMLDecodeError as e:
+        msg = f"{config_path()} is not valid TOML: {e}"
         raise click.ClickException(msg) from e
 
 
@@ -39,9 +43,10 @@ def write(service: str, values: dict[str, str]) -> Path:
     """Replace a service's env file in one step; only the owner can read it."""
     target = path(service)
     target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.tmp")
-    tmp.unlink(missing_ok=True)
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.")  # mode 600, a name of its own
+    with os.fdopen(fd, "w") as f:
         f.writelines(f"{key}={value}\n" for key, value in values.items())
-    tmp.replace(target)
+        f.flush()
+        os.fsync(fd)
+    Path(tmp).replace(target)
     return target
