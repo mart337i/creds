@@ -1,23 +1,21 @@
-# A CLI tool to automate AWS SSO login. It uses selenium with chrome under the hood.
+# A CLI tool to refresh AWS SSO login only when it has expired.
 
-### 1. Install with `pipx`
+### Install with `pipx`
 
 ```
 pipx install auto-aws-sso
 ```
 
-### 2. Run first time with `--no-headless`
-
-You need that to save your browser user data. Browser will be opened by `auto-aws-sso`.
+### Usage
 
 ```
-auto-aws-sso --no-headless
+auto-aws-sso --profile <profile> --session <session>
 ```
 
 ## How it works
 
-Script reads `aws sso login` output from stdin and parses it. Then it opens chrome with user data dir and navigates to AWS SSO login page. After that it fills the form and submits it. Finally it waits for aws sso to confirm login and then it closes chrome. There is default headless mode so you won't see anything. If you want to see what's going on you can use `--no-headless` option. It will open chrome and you will see what's going on.
+It reads the profile's SSO token from `~/.aws/sso/cache`. If the token is missing or expired (or you pass `--force`), it runs `aws sso login --no-browser --profile <profile>`. The AWS CLI prints a URL and a code: open the URL in any browser, on any machine, and approve. No browser is started, so it works over SSH.
 
 ## Prerequisites
 
-You need `google-chrome` installed and in your `PATH`.
+You need the `aws` CLI installed and in your `PATH`.
