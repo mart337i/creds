@@ -148,12 +148,38 @@ class CredsTests(unittest.TestCase):
         assert rows["jira"] == "missing"
         assert rows["jira-other"] == rows["jira-bot"] == "valid"
 
+    def test_write_keeps_the_other_keys_of_the_file(self) -> None:
+        store.write("jira", {"OTHER_TOOL_SETTING": "keep", "JIRA_API_TOKEN": "old"})
+        store.write("jira", JIRA)
+        assert store.read("jira") == {"OTHER_TOOL_SETTING": "keep", **JIRA}
+
+    def test_a_file_that_others_can_read_or_a_relative_place_is_refused(self) -> None:
+        store.write("jira", JIRA)
+        (self.dir / "jira.env").chmod(0o644)
+        result, _ = self.run_cli("status")
+        assert result.exit_code == 1
+        assert "chmod 600" in result.output
+        (self.dir / "jira.env").chmod(0o600)
+        with (self.home / ".config/creds/config.toml").open("a") as f:
+            f.write('[files]\njira-bot = "deploy/env"\n')
+        result, _ = self.run_cli("status")
+        assert result.exit_code == 1
+        assert "must be absolute" in result.output
+
+    def test_a_token_whose_scopes_do_not_cover_the_test_call_is_still_valid(self) -> None:
+        for code, expected in ((403, None), (401, "HTTP 401")):
+            error = urllib.error.HTTPError("u", code, "x", {}, None)  # type: ignore[arg-type]
+            with patch.object(atlassian.urllib.request.OpenerDirector, "open", side_effect=error):
+                assert atlassian.check("jira", JIRA) == expected
+
     def test_login_refuses_an_unknown_service(self) -> None:
         (self.dir).mkdir()
         (self.dir / "other-thing.env").write_text("X=1\n")
-        result, calls = self.run_cli("login", "gitlab-x")
-        assert result.exit_code == 2  # noqa: PLR2004
-        assert calls == []
+        for name in ("gitlab-x", "jira-x/../../escaped", "jira-", "jira-a b"):
+            result, calls = self.run_cli("login", name)
+            assert result.exit_code == 2  # noqa: PLR2004
+            assert calls == []
+        assert list(self.home.rglob("escaped*")) == []
         assert "other-thing" not in self.run_cli("status")[0].output
 
     def test_check_refuses_a_url_without_https(self) -> None:

@@ -6,6 +6,7 @@ An entry is a service, or a service with a name of your own ("bitbucket-deploy")
 from __future__ import annotations
 
 import base64
+import re
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -25,8 +26,9 @@ SERVICES = {
 
 
 def service(entry: str) -> str | None:
+    """The service an entry belongs to; None for another service or a name that is not plain words."""
     base = entry.split("-", 1)[0]
-    return base if base in SERVICES else None
+    return base if base in SERVICES and re.fullmatch(r"\w+(-\w+)*", entry, re.ASCII) else None
 
 
 def entries() -> list[str]:
@@ -57,7 +59,8 @@ def check(entry: str, values: dict[str, str]) -> str | None:
     try:
         urllib.request.build_opener(_NoRedirect).open(request, timeout=10).close()
     except urllib.error.HTTPError as e:
-        return f"HTTP {e.code}"
+        # 403: the login is right, but the token's scopes do not cover this call; such a token is still good.
+        return None if e.code == 403 else f"HTTP {e.code}"  # noqa: PLR2004
     except OSError as e:
         return str(e)
     return None

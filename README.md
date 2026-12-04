@@ -50,6 +50,9 @@ shows it as its own row. If a tool wants the file in a place of its own, say so 
     [files]
     bitbucket-deploy = "~/.config/deploy/env"
 
+A login is tested with one read-only call. HTTP 403 counts as accepted: the email and token are
+right, and the token's scopes just do not cover that call.
+
 The files are plain text. A file is replaced in one step, so a symlink to it stays valid, and a
 failed refresh or a refused login leaves the old file as it was. The AWS SSO token stays where
 the AWS CLI keeps it, in `~/.aws/sso/cache`.
