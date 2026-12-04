@@ -26,8 +26,10 @@ def config() -> dict[str, Any]:
         raise click.ClickException(msg) from e
 
 
-def path(service: str) -> Path:
-    return Path(config()["dir"]).expanduser() / f"{service}.env"
+def path(entry: str) -> Path:
+    """An entry's env file: in `dir`, unless the config's [files] table names another place for it."""
+    cfg = config()
+    return Path(cfg.get("files", {}).get(entry) or Path(cfg["dir"]) / f"{entry}.env").expanduser()
 
 
 def read(service: str) -> dict[str, str]:

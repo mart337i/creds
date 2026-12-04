@@ -130,6 +130,32 @@ class CredsTests(unittest.TestCase):
         assert request.full_url == "https://x.atlassian.net/rest/api/3/myself"
         assert request.get_header("Authorization") == "Basic YUBiLmM6czNjcjN0LXZhbHVl"  # a@b.c:s3cr3t-value
 
+    def test_named_entry_has_its_own_file_and_the_config_can_place_it(self) -> None:
+        elsewhere = self.home / "deploy" / "env"
+        with (self.home / ".config/creds/config.toml").open("a") as f:
+            f.write(f'[files]\njira-bot = "{elsewhere}"\n')
+        answers = "\n".join(JIRA.values()) + "\n"
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open"):
+            assert self.run_cli("login", "jira-other", input=answers)[0].exit_code == 0
+            assert self.run_cli("login", "jira-bot", input=answers)[0].exit_code == 0
+            rows = dict(line.split(None, 1) for line in self.run_cli("status")[0].output.splitlines())
+        assert (self.dir / "jira-other.env").exists()
+        assert not (self.dir / "jira.env").exists()
+        assert not (self.dir / "jira-bot.env").exists()
+        assert elsewhere.read_text().splitlines()[2] == "JIRA_API_TOKEN=s3cr3t-value"
+        assert stat.S_IMODE(elsewhere.stat().st_mode) == 0o600  # noqa: PLR2004
+        assert not elsewhere.is_symlink()
+        assert rows["jira"] == "missing"
+        assert rows["jira-other"] == rows["jira-bot"] == "valid"
+
+    def test_login_refuses_an_unknown_service(self) -> None:
+        (self.dir).mkdir()
+        (self.dir / "other-thing.env").write_text("X=1\n")
+        result, calls = self.run_cli("login", "gitlab-x")
+        assert result.exit_code == 2  # noqa: PLR2004
+        assert calls == []
+        assert "other-thing" not in self.run_cli("status")[0].output
+
     def test_check_refuses_a_url_without_https(self) -> None:
         with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
             assert atlassian.check("jira", {**JIRA, "JIRA_URL": "http://x"}) == "the URL must start with https://"

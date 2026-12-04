@@ -43,6 +43,13 @@ Each service has one env file in `dir`, readable only by you (mode 600):
 | `bitbucket.env` | `BITBUCKET_WORKSPACE`, `BITBUCKET_EMAIL`, `BITBUCKET_API_TOKEN` |
 | `jira.env` | `JIRA_URL`, `JIRA_EMAIL`, `JIRA_API_TOKEN` |
 
+For a second token of the same service, add a name of your own to the service:
+`creds login bitbucket-deploy` saves `bitbucket-deploy.env` with the same keys, and `creds status`
+shows it as its own row. If a tool wants the file in a place of its own, say so in the config:
+
+    [files]
+    bitbucket-deploy = "~/.config/deploy/env"
+
 The files are plain text. A file is replaced in one step, so a symlink to it stays valid, and a
 failed refresh or a refused login leaves the old file as it was. The AWS SSO token stays where
 the AWS CLI keeps it, in `~/.aws/sso/cache`.

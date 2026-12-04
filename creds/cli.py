@@ -18,12 +18,19 @@ def cli() -> None:
 
 
 @cli.command()
-@click.argument("service", required=False, type=click.Choice(SERVICES))
+@click.argument("service", required=False)
 def login(service: str | None) -> None:
-    """Log in to SERVICE; without one, to AWS SSO and then CodeArtifact."""
-    if service in atlassian.SERVICES:
+    """Log in to SERVICE; without one, to AWS SSO and then CodeArtifact.
+
+    SERVICE is aws, codeartifact, bitbucket or jira. For a second token of a service, add a name
+    of your own: bitbucket-deploy.
+    """
+    if service and atlassian.service(service):
         atlassian.login(service)
         return
+    if service not in (None, "aws", "codeartifact"):
+        msg = f"{service!r} is not one of {', '.join(SERVICES)}, nor one of those with a -name."
+        raise click.BadParameter(msg)
     cfg = store.config()
     if service != "codeartifact" and (code := aws.login(cfg["aws"])):
         sys.exit(code)
@@ -50,12 +57,13 @@ def status() -> None:
     """Show each service: valid, expired, missing or invalid."""
     cfg = store.config()
     rows = {"aws": "valid" if aws.sso_valid(cfg["aws"]) else "expired", "codeartifact": _until(aws.token_expiry())}
-    for service in atlassian.SERVICES:
-        values = store.read(service)
-        error = atlassian.check(service, values) if values else "missing"
-        rows[service] = "valid" if error is None else error if error.startswith("missing") else f"invalid ({error})"
-    for service, state in rows.items():
-        click.echo(f"{service:<13}{state}")
+    for entry in atlassian.entries():
+        values = store.read(entry)
+        error = atlassian.check(entry, values) if values else "missing"
+        rows[entry] = "valid" if error is None else error if error.startswith("missing") else f"invalid ({error})"
+    width = max(map(len, rows)) + 2
+    for entry, state in rows.items():
+        click.echo(f"{entry:<{width}}{state}")
 
 
 def main() -> None:
