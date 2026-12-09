@@ -49,7 +49,11 @@ def _parse(target: Path) -> dict[str, str]:
 
 def read(entry: str) -> dict[str, str]:
     """The KEY=VALUE lines of an entry's env file; empty when there is no file."""
-    target = path(entry)
+    return read_file(path(entry))
+
+
+def read_file(target: Path) -> dict[str, str]:
+    """Read a private env file without executing it."""
     try:
         st = target.lstat()
     except FileNotFoundError:

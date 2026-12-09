@@ -64,6 +64,32 @@ class CredsTests(unittest.TestCase):
         _, calls = self.run_cli("login", "codeartifact")
         assert [call[0] for call in calls] == ["codeartifact"]
 
+    def test_docker_login_passes_only_the_token_through_stdin(self) -> None:
+        target = self.home / ".config/esoft/docker.env"
+        target.parent.mkdir()
+        target.write_text("username=test-user\npassword=unused\nemail=unused\ntoken=test-token\n")
+        target.chmod(0o600)
+        for code in (0, 1):
+            with patch("creds.cli.subprocess.run", return_value=done(code, "test-token")) as run:
+                result = CliRunner().invoke(cli, ["login", "docker"])
+            run.assert_called_once_with(
+                ["docker", "login", "--username", "test-user", "--password-stdin"],
+                input="test-token\n", text=True, capture_output=True, check=False,
+            )
+            assert result.exit_code == code
+            assert "Docker Hub" in result.output
+            assert "test-token" not in result.output
+
+    def test_docker_login_does_not_fall_back_to_password(self) -> None:
+        target = self.home / ".config/esoft/docker.env"
+        target.parent.mkdir()
+        target.write_text("username=test-user\npassword=unused\n")
+        target.chmod(0o600)
+        result, calls = self.run_cli("login", "docker")
+        assert result.exit_code == 1
+        assert "token" in result.output
+        assert not calls
+
     def test_failed_sso_login_exits_with_aws_exit_code_and_fetches_no_token(self) -> None:
         result, calls = self.run_cli("login", aws_result=done(255))
         assert result.exit_code == 255  # noqa: PLR2004

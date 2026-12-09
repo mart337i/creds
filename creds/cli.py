@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from datetime import datetime
+from pathlib import Path
 
 import click
 
 from creds import atlassian, aws, store
 
-SERVICES = ["aws", "codeartifact", *atlassian.SERVICES]
+SERVICES = ["aws", "codeartifact", "docker", *atlassian.SERVICES]
 
 
 @click.group()
@@ -22,9 +24,12 @@ def cli() -> None:
 def login(service: str | None) -> None:
     """Log in to SERVICE; without one, to AWS SSO and then CodeArtifact.
 
-    SERVICE is aws, codeartifact, bitbucket or jira. For a second token of a service, add a name
-    of your own: bitbucket-deploy.
+    SERVICE is aws, codeartifact, docker, bitbucket or jira. For a second Bitbucket or Jira token,
+    add a name of your own: bitbucket-deploy.
     """
+    if service == "docker":
+        _login_docker()
+        return
     if service and atlassian.service(service):
         atlassian.login(service)
         return
@@ -36,6 +41,27 @@ def login(service: str | None) -> None:
         sys.exit(code)
     if service != "aws":
         click.echo(f"CodeArtifact token saved to {aws.refresh_token(cfg['codeartifact'])}")
+
+
+def _login_docker() -> None:
+    target = Path.home() / ".config/esoft/docker.env"
+    values = store.read_file(target)
+    username, token = (values.get(key, "").strip() for key in ("username", "token"))
+    if not username or not token:
+        msg = f"{target} must contain nonempty username and token entries."
+        raise click.ClickException(msg)
+    try:
+        result = subprocess.run(  # noqa: S603
+            ["docker", "login", "--username", username, "--password-stdin"],  # noqa: S607
+            input=token + "\n", text=True, capture_output=True, check=False,
+        )
+    except FileNotFoundError as e:
+        msg = "Docker CLI was not found on PATH."
+        raise click.ClickException(msg) from e
+    if result.returncode:
+        msg = f"Docker Hub login failed (exit {result.returncode}). Check the token and Docker credential store."
+        raise click.ClickException(msg)
+    click.echo("Logged in to Docker Hub.")
 
 
 @cli.command()

@@ -5,12 +5,19 @@ CodeArtifact token (for uv, pip and Docker builds), Bitbucket and Jira.
 
     creds status              # each service: valid, expired, missing or invalid
     creds login               # AWS SSO, then a new CodeArtifact token
+    creds login docker        # Docker Hub only, with the token in ~/.config/esoft/docker.env
     creds login bitbucket     # asks for workspace, email and API token, tests them, saves them
     creds login jira          # asks for site URL, email and API token, tests them, saves them
     creds refresh             # a new CodeArtifact token, asks nothing; for a timer
 
 `creds login aws` runs `aws sso login --no-browser`. The AWS CLI prints a URL and a code: open the
 URL in any browser, on any machine, and approve. No browser is started, so it works over SSH.
+
+`creds login docker` needs the Docker CLI and a private `~/.config/esoft/docker.env` file
+(`chmod 600 ~/.config/esoft/docker.env`). Use plain `username=...` and `token=...` lines.
+The command passes the Docker Hub access token through stdin. It ignores `password` and `email`
+and never prompts for them. Configure a Docker credential helper to avoid storing the login
+in Docker's base64-encoded config file. Use `docker logout` to clear the local login.
 
 ## Install
 
