@@ -97,6 +97,30 @@ def create(name: str, kind: str) -> None:
 
 
 @cli.command()
+@click.argument("name")
+def edit(name: str) -> None:
+    """Change the values NAME.env holds, key by key; Enter keeps a value.
+
+    For bitbucket and jira entries the new values are tested first, as `creds login` does.
+    """
+    if not re.fullmatch(r"\w+(-\w+)*", name, re.ASCII) or name in ("aws", "codeartifact", "docker"):
+        msg = f"{name!r} is not an entry `creds edit` can change."
+        raise click.BadParameter(msg)
+    if not (values := store.read(name)):
+        msg = f"{store.path(name)} has no keys; use `creds create` or `creds login`."
+        raise click.ClickException(msg)
+    for key, old in values.items():
+        secret = key.upper().endswith(("KEY", "TOKEN", "PASSWORD", "SECRET"))
+        ask = f"{key} (Enter keeps it)"
+        new = click.prompt(ask, default="" if secret else old, hide_input=secret, show_default=not secret).strip()
+        values[key] = (new.rstrip("/") if atlassian.service(name) else new) or old  # a URL as `creds login` saves it
+    if atlassian.service(name) and (error := atlassian.check(name, values)):
+        msg = f"{atlassian.service(name)} did not accept them ({error}); nothing was saved."
+        raise click.ClickException(msg)
+    click.echo(f"Saved to {store.write(name, values)}")
+
+
+@cli.command()
 def refresh() -> None:
     """Fetch a new CodeArtifact token without asking anything; for a timer."""
     aws.refresh_token(store.config()["codeartifact"])

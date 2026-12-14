@@ -254,6 +254,37 @@ class CredsTests(unittest.TestCase):
         assert rows["github"] == "saved (GITHUB_API_KEY)"
         assert "s3cr3t-value" not in result.output
 
+    def test_edit_asks_for_each_key_and_enter_keeps_the_value(self) -> None:
+        store.write("my-db", {"MY_DB_USERNAME": "reader", "MY_DB_PASSWORD": "p4ss"})
+        result, _ = self.run_cli("edit", "my-db", input="writer\n\n")
+        assert result.exit_code == 0
+        assert store.read("my-db") == {"MY_DB_USERNAME": "writer", "MY_DB_PASSWORD": "p4ss"}
+        assert "p4ss" not in result.output
+        result, _ = self.run_cli("edit", "my-db", input="\nn3w\n")
+        assert store.read("my-db") == {"MY_DB_USERNAME": "writer", "MY_DB_PASSWORD": "n3w"}
+        assert "n3w" not in result.output
+
+    def test_edit_of_a_service_saves_only_what_the_service_accepts(self) -> None:
+        store.write("jira", JIRA)
+        error = urllib.error.HTTPError("u", 401, "Unauthorized", {}, None)  # type: ignore[arg-type]
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open", side_effect=error):
+            result, _ = self.run_cli("edit", "jira", input="\n\nwr0ng\n")
+        assert result.exit_code == 1
+        assert store.read("jira") == JIRA
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
+            result, _ = self.run_cli("edit", "jira", input="\nnew@b.c\n\n")
+        assert result.exit_code == 0
+        assert store.read("jira") == {**JIRA, "JIRA_EMAIL": "new@b.c"}
+        assert JIRA["JIRA_API_TOKEN"] not in result.output
+        urlopen.assert_called_once()
+
+    def test_edit_refuses_an_entry_without_a_file_and_a_fetched_token(self) -> None:
+        store.write("codeartifact", {"CODEARTIFACT_AUTH_TOKEN": "t"})
+        for name, code in (("nothing", 1), ("codeartifact", 2), ("../escaped", 2)):
+            result, _ = self.run_cli("edit", name, input="x\n")
+            assert result.exit_code == code, name
+        assert store.read("codeartifact") == {"CODEARTIFACT_AUTH_TOKEN": "t"}
+
     def test_status_shows_only_variable_names_of_a_hand_made_file(self) -> None:
         self.dir.mkdir()
         (self.dir / "odd.env").write_text("https://user:p4ss@host/?a=b\nTOKEN=x\n")

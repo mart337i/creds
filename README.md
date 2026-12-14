@@ -9,6 +9,7 @@ CodeArtifact token (for uv, pip and Docker builds), Bitbucket and Jira.
     creds login bitbucket     # asks for workspace, email and API token, tests them, saves them
     creds login jira          # asks for site URL, email and API token, tests them, saves them
     creds create github       # a secret of your own: asks for a type, then the values
+    creds edit jira           # change an entry's values, key by key; Enter keeps a value
     creds refresh             # a new CodeArtifact token, asks nothing; for a timer
 
 `creds login aws` runs `aws sso login --no-browser`. The AWS CLI prints a URL and a code: open the
@@ -72,6 +73,10 @@ type, or takes `--type`:
 Run it again with the same name to add or replace keys; the other keys stay. Nothing tests these
 values. `creds status` shows every such file in `dir` as `saved`, with its key names and never a
 value. To remove an entry, delete its file.
+
+`creds edit NAME` asks for each key the file holds; Enter keeps the value. It shows the current
+value of a key, except one whose name ends in KEY, TOKEN, PASSWORD or SECRET. A Bitbucket or Jira
+entry is tested before it is saved, as with `creds login`.
 
 A login is tested with one read-only call. HTTP 403 counts as accepted: the email and token are
 right, and the token's scopes just do not cover that call.
