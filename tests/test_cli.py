@@ -239,7 +239,8 @@ class CredsTests(unittest.TestCase):
         assert store.read("bad") == {}
 
     def test_create_refuses_a_service_of_its_own_and_a_name_that_is_not_plain_words(self) -> None:
-        names = ("aws", "AWS", "codeartifact", "docker", "jira", "Jira", "bitbucket-deploy", "../escaped", "a b", "1password")
+        names = ("aws", "AWS", "codeartifact", "docker", "jira", "Jira", "bitbucket-deploy")
+        names += ("../escaped", "a b", "1password")
         for name in names:
             result, _ = self.run_cli("create", name, "--type", "api", input="x\n")
             assert result.exit_code == 2, name  # noqa: PLR2004
