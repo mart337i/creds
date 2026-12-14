@@ -69,18 +69,23 @@ def _login_docker() -> None:
 
 @cli.command()
 @click.argument("name")
-@click.option("--type", "kind", type=click.Choice([*TYPES, "custom"]), prompt="Type")
-def create(name: str, kind: str) -> None:
+@click.option("--type", "kind", type=click.Choice([*TYPES, "custom"]), help="Asked for when left out.")
+def create(name: str, kind: str | None) -> None:
     """Save a secret of your own as NAME.env: an API key, a user name and password, or keys you name.
 
     Run it again with the same NAME to add or replace keys; the file's other keys stay.
+    For a bitbucket or jira entry this is `creds login NAME`.
     """
     if not re.fullmatch(r"[A-Za-z]\w*(-\w+)*", name, re.ASCII):  # its keys start with the name
         msg = f"{name!r} must be plain words, with - between them, and start with a letter."
         raise click.BadParameter(msg)
-    if name.lower() in SERVICES or atlassian.service(name.lower()):
+    if atlassian.service(name.lower()):
+        atlassian.login(name.lower())
+        return
+    if name.lower() in SERVICES:
         msg = f"{name!r} is a service of its own; use `creds login {name.lower()}`."
         raise click.BadParameter(msg)
+    kind = kind or click.prompt("Type", type=click.Choice([*TYPES, "custom"]))
     values = {}
     prefix = name.upper().replace("-", "_")
     for suffix in TYPES.get(kind, ()):
@@ -101,13 +106,17 @@ def create(name: str, kind: str) -> None:
 def edit(name: str) -> None:
     """Change the values NAME.env holds, key by key; Enter keeps a value.
 
-    For bitbucket and jira entries the new values are tested first, as `creds login` does.
+    For bitbucket and jira entries the new values are tested first, as `creds login` does; one with
+    no file yet gets that login.
     """
     if not re.fullmatch(r"\w+(-\w+)*", name, re.ASCII) or name in ("aws", "codeartifact", "docker"):
         msg = f"{name!r} is not an entry `creds edit` can change."
         raise click.BadParameter(msg)
     if not (values := store.read(name)):
-        msg = f"{store.path(name)} has no keys; use `creds create` or `creds login`."
+        if atlassian.service(name):  # nothing to edit yet: its login asks for everything
+            atlassian.login(name)
+            return
+        msg = f"{store.path(name)} has no keys; make it with `creds create {name}`."
         raise click.ClickException(msg)
     for key, old in values.items():
         secret = key.upper().endswith(("KEY", "TOKEN", "PASSWORD", "SECRET"))

@@ -239,11 +239,10 @@ class CredsTests(unittest.TestCase):
         assert store.read("bad") == {}
 
     def test_create_refuses_a_service_of_its_own_and_a_name_that_is_not_plain_words(self) -> None:
-        names = ("aws", "AWS", "codeartifact", "docker", "jira", "Jira", "bitbucket-deploy")
-        names += ("../escaped", "a b", "1password")
-        for name in names:
-            result, _ = self.run_cli("create", name, "--type", "api", input="x\n")
+        for name in ("aws", "AWS", "codeartifact", "docker", "../escaped", "a b", "1password"):
+            result, _ = self.run_cli("create", name, input="api\nx\n")
             assert result.exit_code == 2, name  # noqa: PLR2004
+            assert "Type" not in result.output  # refused before it asks anything
         assert list(self.home.rglob("*.env")) == []
 
     def test_status_lists_a_created_entry_with_its_key_names_only(self) -> None:
@@ -277,6 +276,17 @@ class CredsTests(unittest.TestCase):
         assert store.read("jira") == {**JIRA, "JIRA_EMAIL": "new@b.c"}
         assert JIRA["JIRA_API_TOKEN"] not in result.output
         urlopen.assert_called_once()
+
+    def test_create_and_edit_of_a_service_without_a_file_run_its_login(self) -> None:
+        answers = "\n".join(JIRA.values()) + "\n"
+        for command, name in (("create", "jira"), ("create", "Jira"), ("edit", "jira"), ("create", "jira-two")):
+            with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
+                result, _ = self.run_cli(command, name, input=answers)
+            assert result.exit_code == 0, (command, name)
+            assert "Type" not in result.output
+            assert store.read(name.lower()) == JIRA
+            urlopen.assert_called_once()
+            store.path(name.lower()).unlink()
 
     def test_edit_refuses_an_entry_without_a_file_and_a_fetched_token(self) -> None:
         store.write("codeartifact", {"CODEARTIFACT_AUTH_TOKEN": "t"})

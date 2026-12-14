@@ -76,7 +76,8 @@ value. To remove an entry, delete its file.
 
 `creds edit NAME` asks for each key the file holds; Enter keeps the value. It shows the current
 value of a key, except one whose name ends in KEY, TOKEN, PASSWORD or SECRET. A Bitbucket or Jira
-entry is tested before it is saved, as with `creds login`.
+entry is tested before it is saved, as with `creds login`. `creds create jira`, and `creds edit jira`
+before there is a file, run `creds login jira`.
 
 A login is tested with one read-only call. HTTP 403 counts as accepted: the email and token are
 right, and the token's scopes just do not cover that call.
