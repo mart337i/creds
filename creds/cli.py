@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -12,6 +13,8 @@ import click
 from creds import atlassian, aws, store
 
 SERVICES = ["aws", "codeartifact", "docker", *atlassian.SERVICES]
+# `creds create`: a type -> the keys it asks for, each after the entry's name (github -> GITHUB_API_KEY)
+TYPES = {"api": ("API_KEY",), "login": ("USERNAME", "PASSWORD")}
 
 
 @click.group()
@@ -65,6 +68,35 @@ def _login_docker() -> None:
 
 
 @cli.command()
+@click.argument("name")
+@click.option("--type", "kind", type=click.Choice([*TYPES, "custom"]), prompt="Type")
+def create(name: str, kind: str) -> None:
+    """Save a secret of your own as NAME.env: an API key, a user name and password, or keys you name.
+
+    Run it again with the same NAME to add or replace keys; the file's other keys stay.
+    """
+    if not re.fullmatch(r"[A-Za-z]\w*(-\w+)*", name, re.ASCII):  # its keys start with the name
+        msg = f"{name!r} must be plain words, with - between them, and start with a letter."
+        raise click.BadParameter(msg)
+    if name.lower() in SERVICES or atlassian.service(name.lower()):
+        msg = f"{name!r} is a service of its own; use `creds login {name.lower()}`."
+        raise click.BadParameter(msg)
+    values = {}
+    prefix = name.upper().replace("-", "_")
+    for suffix in TYPES.get(kind, ()):
+        values[f"{prefix}_{suffix}"] = click.prompt(f"{prefix}_{suffix}", hide_input=suffix != "USERNAME").strip()
+    while kind == "custom" and (key := click.prompt("Key (empty to finish)", default="", show_default=False).strip()):
+        if not re.fullmatch(r"[A-Za-z_]\w*", key, re.ASCII):
+            msg = f"{key!r} is not a variable name; nothing was saved."
+            raise click.ClickException(msg)
+        values[key] = click.prompt(key, hide_input=True).strip()
+    if not values:
+        msg = "No keys given; nothing was saved."
+        raise click.ClickException(msg)
+    click.echo(f"Saved {', '.join(values)} to {store.write(name, values)}")
+
+
+@cli.command()
 def refresh() -> None:
     """Fetch a new CodeArtifact token without asking anything; for a timer."""
     aws.refresh_token(store.config()["codeartifact"])
@@ -80,13 +112,21 @@ def _until(expiry: datetime | None) -> str:
 
 @cli.command()
 def status() -> None:
-    """Show each service: valid, expired, missing or invalid."""
+    """Show each service: valid, expired, missing or invalid; and each other env file: saved, with its key names."""
     cfg = store.config()
     rows = {"aws": "valid" if aws.sso_valid(cfg["aws"]) else "expired", "codeartifact": _until(aws.token_expiry())}
     for entry in atlassian.entries():
         values = store.read(entry)
         error = atlassian.check(entry, values) if values else "missing"
         rows[entry] = "valid" if error is None else error if error.startswith("missing") else f"invalid ({error})"
+    others = {*cfg.get("files", {}), *(p.stem for p in Path(cfg["dir"]).expanduser().glob("?*.env"))}
+    for entry in sorted(others - set(rows)):  # from `creds create`, or put there by hand; nothing can test them
+        try:
+            # a hand-made file can hold a line that is no variable: what stands before its = may be a secret
+            keys = [key for key in store.read(entry) if re.fullmatch(r"[A-Za-z_]\w*", key, re.ASCII)]
+            rows[entry] = f"saved ({', '.join(keys)})" if keys else "no keys"
+        except click.ClickException:
+            rows[entry] = "not private (chmod 600)"
     width = max(map(len, rows)) + 2
     for entry, state in rows.items():
         click.echo(f"{entry:<{width}}{state}")

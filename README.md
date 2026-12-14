@@ -8,6 +8,7 @@ CodeArtifact token (for uv, pip and Docker builds), Bitbucket and Jira.
     creds login docker        # Docker Hub only, with the token in ~/.config/esoft/docker.env
     creds login bitbucket     # asks for workspace, email and API token, tests them, saves them
     creds login jira          # asks for site URL, email and API token, tests them, saves them
+    creds create github       # a secret of your own: asks for a type, then the values
     creds refresh             # a new CodeArtifact token, asks nothing; for a timer
 
 `creds login aws` runs `aws sso login --no-browser`. The AWS CLI prints a URL and a code: open the
@@ -56,6 +57,21 @@ shows it as its own row. If a tool wants the file in a place of its own, say so 
 
     [files]
     bitbucket-deploy = "~/.config/deploy/env"
+
+## Secrets of your own
+
+`creds create NAME` saves `NAME.env` in `dir`, for a secret no service above covers. It asks for a
+type, or takes `--type`:
+
+| Type | Keys, for `creds create my-db` |
+| --- | --- |
+| `api` | `MY_DB_API_KEY` |
+| `login` | `MY_DB_USERNAME`, `MY_DB_PASSWORD` |
+| `custom` | the key names you type, until an empty one |
+
+Run it again with the same name to add or replace keys; the other keys stay. Nothing tests these
+values. `creds status` shows every such file in `dir` as `saved`, with its key names and never a
+value. To remove an entry, delete its file.
 
 A login is tested with one read-only call. HTTP 403 counts as accepted: the email and token are
 right, and the token's scopes just do not cover that call.

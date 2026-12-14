@@ -206,7 +206,65 @@ class CredsTests(unittest.TestCase):
             assert result.exit_code == 2  # noqa: PLR2004
             assert calls == []
         assert list(self.home.rglob("escaped*")) == []
-        assert "other-thing" not in self.run_cli("status")[0].output
+        # an env file of no known service is listed with its key names, once only its owner can read it
+
+        def row() -> str:
+            return next(line for line in self.run_cli("status")[0].output.splitlines() if "other-thing" in line)
+
+        assert "not private" in row()
+        (self.dir / "other-thing.env").chmod(0o600)
+        assert "saved (X)" in row()
+
+    def test_create_saves_an_api_key_for_the_owner_only_and_does_not_print_it(self) -> None:
+        result, _ = self.run_cli("create", "github", input="api\ns3cr3t-value\n")
+        assert result.exit_code == 0
+        assert store.read("github") == {"GITHUB_API_KEY": "s3cr3t-value"}
+        assert stat.S_IMODE((self.dir / "github.env").stat().st_mode) == 0o600  # noqa: PLR2004
+        assert "GITHUB_API_KEY" in result.output
+        assert "s3cr3t-value" not in result.output
+
+    def test_create_login_saves_a_user_name_and_a_password_and_keeps_earlier_keys(self) -> None:
+        self.run_cli("create", "my-db", "--type", "api", input="k3y\n")
+        result, _ = self.run_cli("create", "my-db", "--type", "login", input="reader\np4ss\n")
+        assert result.exit_code == 0
+        assert store.read("my-db") == {"MY_DB_API_KEY": "k3y", "MY_DB_USERNAME": "reader", "MY_DB_PASSWORD": "p4ss"}
+        assert "p4ss" not in result.output
+
+    def test_create_custom_takes_keys_until_an_empty_one_and_refuses_a_bad_key(self) -> None:
+        result, _ = self.run_cli("create", "smtp", "--type", "custom", input="SMTP_HOST\nmail.x\nSMTP_PORT\n587\n\n")
+        assert result.exit_code == 0
+        assert store.read("smtp") == {"SMTP_HOST": "mail.x", "SMTP_PORT": "587"}
+        result, _ = self.run_cli("create", "bad", "--type", "custom", input="NOT A KEY\n")
+        assert result.exit_code == 1
+        assert store.read("bad") == {}
+
+    def test_create_refuses_a_service_of_its_own_and_a_name_that_is_not_plain_words(self) -> None:
+        names = ("aws", "AWS", "codeartifact", "docker", "jira", "Jira", "bitbucket-deploy", "../escaped", "a b", "1password")
+        for name in names:
+            result, _ = self.run_cli("create", name, "--type", "api", input="x\n")
+            assert result.exit_code == 2, name  # noqa: PLR2004
+        assert list(self.home.rglob("*.env")) == []
+
+    def test_status_lists_a_created_entry_with_its_key_names_only(self) -> None:
+        self.run_cli("create", "github", "--type", "api", input="s3cr3t-value\n")
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open"):
+            result, _ = self.run_cli("status")
+        rows = dict(line.split(None, 1) for line in result.output.splitlines())
+        assert rows["github"] == "saved (GITHUB_API_KEY)"
+        assert "s3cr3t-value" not in result.output
+
+    def test_status_shows_only_variable_names_of_a_hand_made_file(self) -> None:
+        self.dir.mkdir()
+        (self.dir / "odd.env").write_text("https://user:p4ss@host/?a=b\nTOKEN=x\n")
+        (self.dir / "empty.env").write_text("")
+        for name in ("odd.env", "empty.env"):
+            (self.dir / name).chmod(0o600)
+        with patch.object(atlassian.urllib.request.OpenerDirector, "open"):
+            result, _ = self.run_cli("status")
+        rows = dict(line.split(None, 1) for line in result.output.splitlines())
+        assert rows["odd"] == "saved (TOKEN)"
+        assert rows["empty"] == "no keys"
+        assert "p4ss" not in result.output
 
     def test_check_refuses_a_url_without_https(self) -> None:
         with patch.object(atlassian.urllib.request.OpenerDirector, "open") as urlopen:
